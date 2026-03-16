@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
+    XDG_RUNTIME_DIR="/run/user/$(id -u)"
+    export XDG_RUNTIME_DIR
+fi
+
+if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -S "${XDG_RUNTIME_DIR}/bus" ]; then
+    DBUS_SESSION_BUS_ADDRESS="unix:path=${XDG_RUNTIME_DIR}/bus"
+    export DBUS_SESSION_BUS_ADDRESS
+fi
+
+locked="$(
+    gdbus call \
+        --session \
+        --dest org.freedesktop.secrets \
+        --object-path /org/freedesktop/secrets/aliases/default \
+        --method org.freedesktop.DBus.Properties.Get \
+        org.freedesktop.Secret.Collection \
+        Locked
+)"
+
+if printf '%s' "${locked}" | grep -q '<false>'; then
+    printf 'unlocked\n'
+else
+    printf 'locked\n'
+fi

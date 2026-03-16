@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+if [ -z "${SSH_CONNECTION:-}" ]; then
+    exit 0
+fi
+
+credential_path="${KEYRING_TPM_CREDENTIAL_PATH:-$HOME/.local/share/keyring-tpm-unlock/login.keyring.cred}"
+timeout_seconds="${KEYRING_TPM_HOOK_TIMEOUT_SECONDS:-5}"
+
+if [ ! -r "$credential_path" ]; then
+    exit 0
+fi
+
+if [ ! -r /dev/tpmrm0 ]; then
+    exit 0
+fi
+
+if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
+    XDG_RUNTIME_DIR="/run/user/$(id -u)"
+    export XDG_RUNTIME_DIR
+fi
+
+if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -S "${XDG_RUNTIME_DIR}/bus" ]; then
+    DBUS_SESSION_BUS_ADDRESS="unix:path=${XDG_RUNTIME_DIR}/bus"
+    export DBUS_SESSION_BUS_ADDRESS
+fi
+
+decrypt_helper="${KEYRING_TPM_DECRYPT_HELPER:-$script_dir/decrypt-keyring-password}"
+unlock_helper="${KEYRING_HEADLESS_UNLOCK_HELPER:-$script_dir/unlock-keyring-with-password}"
+
+if [ ! -x "$decrypt_helper" ] || [ ! -x "$unlock_helper" ]; then
+    exit 0
+fi
+
+export HEADLESS_KEYRING_PASSWORD_COMMAND="$decrypt_helper"
+timeout "$timeout_seconds" "$unlock_helper" >/dev/null 2>&1 || true

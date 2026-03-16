@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+artifact_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+credential_path="${KEYRING_TPM_CREDENTIAL_PATH:-$HOME/.local/share/keyring-tpm-unlock/login.keyring.cred}"
+
+printf 'artifact_root=%s\n' "$artifact_root"
+printf 'credential_path=%s\n' "$credential_path"
+printf 'user=%s\n' "$USER"
+printf 'groups=%s\n' "$(id -nG)"
+
+if command -v systemd-creds >/dev/null 2>&1; then
+    printf 'systemd_creds=yes\n'
+    if systemd-creds has-tpm2 -q; then
+        printf 'tpm2_support=yes\n'
+    else
+        printf 'tpm2_support=no\n'
+    fi
+else
+    printf 'systemd_creds=no\n'
+fi
+
+if [ -e /dev/tpmrm0 ]; then
+    if [ -r /dev/tpmrm0 ]; then
+        printf 'tpmrm0_readable=yes\n'
+    else
+        printf 'tpmrm0_readable=no\n'
+    fi
+else
+    printf 'tpmrm0_readable=missing\n'
+fi
+
+if [ -r "$credential_path" ]; then
+    printf 'credential_file=yes\n'
+else
+    printf 'credential_file=no\n'
+fi
+
+if [ -x "$HOME/.local/bin/headless-keyring-status" ]; then
+    "$HOME/.local/bin/headless-keyring-status" || true
+fi

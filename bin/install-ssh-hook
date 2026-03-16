@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+artifact_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+marker_start="# >>> keyring-tpm-unlock >>>"
+marker_end="# <<< keyring-tpm-unlock <<<"
+hook_path="${KEYRING_TPM_HOOK_PATH:-$artifact_root/bin/ssh-keyring-login-hook}"
+target="$HOME/.ssh/rc"
+
+mkdir -p "$HOME/.ssh"
+chmod 700 "$HOME/.ssh"
+
+block="$marker_start
+if [ -x \"$hook_path\" ]; then
+    \"$hook_path\" >/dev/null 2>&1 || true
+fi
+$marker_end"
+
+python3 - "$target" "$block" "$marker_start" "$marker_end" <<'PY'
+from pathlib import Path
+import sys
+
+target = Path(sys.argv[1]).expanduser()
+block = sys.argv[2]
+marker_start = sys.argv[3]
+marker_end = sys.argv[4]
+
+if target.exists():
+    text = target.read_text()
+else:
+    text = "#!/bin/sh\nset -eu\n\n"
+
+start = text.find(marker_start)
+end = text.find(marker_end)
+if start != -1 and end != -1 and end > start:
+    end += len(marker_end)
+    new_text = text[:start].rstrip() + "\n\n" + block + "\n"
+else:
+    if not text.endswith("\n"):
+        text += "\n"
+    new_text = text.rstrip() + "\n\n" + block + "\n"
+
+target.write_text(new_text)
+PY
+
+chmod 600 "$target"
+printf 'installed SSH hook in %s\n' "$target"
